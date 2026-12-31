@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Purchase Order</title>
+</head>
+<body>
+    <h2>Purchase Order</h2>
+    <form id="poForm" onsubmit="return savePO()">
+        <table>
+            <tr>
+                <td>PONO *</td>
+                <td><input type="text" id="poNo" required></td>
+                <td>Date *</td>
+                <td><input type="date" id="poDate" required></td>
+                <td>Valid Till</td>
+                <td><input type="date" id="validTill"></td>
+                <td>Branch Name</td>
+                <td><input type="text" id="branchName"></td>
+            </tr>
+            <tr>
+                <td>Po Type</td>
+                <td>
+                    <select id="poType">
+                        <option>Purchase Order</option>
+                        <option>Service Order</option>
+                    </select>
+                </td>
+                <td>Tax Type</td>
+                <td>
+                    <select id="taxType" onchange="calculate()">
+                        <option>GST Purchase</option>
+                        <option>IGST Purchase</option>
+                    </select>
+                </td>
+                <td>Est. Date</td>
+                <td><input type="date" id="estDate"></td>
+                <td>Currency</td>
+                <td>
+                    <select id="currency">
+                        <option>INR</option>
+                        <option>USD</option>
+                        <option>EUR</option>
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <td>Vendor Name *</td>
+                <td colspan="3"><input type="text" id="vendorName" size="50" required></td>
+                <td>Del. At</td>
+                <td colspan="3"><input type="text" id="delAt" size="50"></td>
+            </tr>
+            <tr>
+                <td>Vendor Address</td>
+                <td colspan="3"><textarea id="vendorAddress" rows="2" cols="50"></textarea></td>
+                <td>Del. Address</td>
+                <td colspan="3"><textarea id="delAddress" rows="2" cols="50"></textarea></td>
+            </tr>
+            <tr>
+                <td>Vendor GST No</td>
+                <td colspan="3"><input type="text" id="vendorGst" size="50" maxlength="15"></td>
+                <td>Del. GST No</td>
+                <td colspan="3"><input type="text" id="delGst" size="50" maxlength="15"></td>
+            </tr>
+            <tr>
+                <td>Payment Term</td>
+                <td colspan="3"><input type="text" id="paymentTerm" size="50"></td>
+                <td>Ref No</td>
+                <td><input type="text" id="refNo"></td>
+                <td>Ref Date</td>
+                <td><input type="date" id="refDate"></td>
+            </tr>
+            <tr>
+                <td>Department</td>
+                <td colspan="3"><input type="text" id="department"></td>
+                <td>Freight Type</td>
+                <td colspan="3">
+                    <select id="freightType">
+                        <option value="">-Select Freight Type</option>
+                        <option>Paid</option>
+                        <option>To Pay</option>
+                    </select>
+                </td>
+            </tr>
+        </table>
+
+        <h3>Item Detail</h3>
+        <table border="1">
+            <thead>
+                <tr>
+                    <th>Seq No</th>
+                    <th>Item Name</th>
+                    <th>PartCode</th>
+                    <th>HSN Code</th>
+                    <th>List Rate</th>
+                    <th>Tax Type</th>
+                    <th>SGST</th>
+                    <th>CGST</th>
+                    <th>IGST</th>
+                    <th>Disc Per</th>
+                    <th>Disc Amt</th>
+                    <th>Qty</th>
+                    <th>UOM</th>
+                    <th>Rate</th>
+                    <th>Amount</th>
+                    <th>Remarks</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody id="items"></tbody>
+        </table>
+        <br>
+        <button type="button" onclick="addRow()">Add Row</button>
+        <br><br>
+
+        <table>
+            <tr>
+                <td>Remarks</td>
+                <td colspan="5"><textarea id="remarks" rows="2" cols="50"></textarea></td>
+            </tr>
+            <tr>
+                <td>Total Qty</td>
+                <td><input type="text" id="totalQty" readonly></td>
+                <td>Sub Total</td>
+                <td><input type="text" id="subTotal" readonly></td>
+                <td>Total Amount</td>
+                <td><input type="text" id="totalAmount" readonly></td>
+            </tr>
+        </table>
+        <br>
+        <button type="submit">Save</button>
+    </form>
+
+    <script>
+        var items = document.getElementById("items");
+
+        function addRow() {
+            var row = items.insertRow();
+            row.innerHTML =
+                '<td></td>' +
+                '<td><input type="text" name="itemName" required></td>' +
+                '<td><input type="text" name="partCode" size="8"></td>' +
+                '<td><input type="text" name="hsnCode" size="8"></td>' +
+                '<td><input type="number" name="listRate" min="0" step="any" oninput="setRate(this)"></td>' +
+                '<td><select name="tax" onchange="calculate()"><option>0</option><option>5</option><option>12</option><option selected>18</option><option>28</option><option>40</option></select></td>' +
+                '<td><input type="text" name="sgst" size="8" readonly></td>' +
+                '<td><input type="text" name="cgst" size="8" readonly></td>' +
+                '<td><input type="text" name="igst" size="8" readonly></td>' +
+                '<td><input type="number" name="discPer" min="0" max="100" step="any" oninput="setRate(this)"></td>' +
+                '<td><input type="text" name="discAmt" size="8" readonly></td>' +
+                '<td><input type="number" name="qty" min="0" step="any" oninput="calculate()" required></td>' +
+                '<td><select name="uom"><option>KGS</option><option>NOS</option><option>MTR</option><option>LTR</option></select></td>' +
+                '<td><input type="number" name="rate" min="0" step="any" oninput="calculate()" required></td>' +
+                '<td><input type="text" name="amount" size="12" readonly></td>' +
+                '<td><input type="text" name="itemRemarks"></td>' +
+                '<td><button type="button" onclick="deleteRow(this)">Delete Row</button></td>';
+            calculate();
+        }
+
+        function deleteRow(btn) {
+            btn.closest("tr").remove();
+            calculate();
+        }
+
+        function field(row, name) {
+            return row.querySelector("[name=" + name + "]");
+        }
+
+        function setRate(input) {
+            var row = input.closest("tr");
+            var listRate = Number(field(row, "listRate").value);
+            var discAmt = listRate * Number(field(row, "discPer").value) / 100;
+            field(row, "discAmt").value = discAmt.toFixed(2);
+            field(row, "rate").value = (listRate - discAmt).toFixed(2);
+            calculate();
+        }
+
+        function calculate() {
+            var totalQty = 0, subTotal = 0, totalTax = 0;
+            var isIgst = document.getElementById("taxType").value == "IGST Purchase";
+
+            for (var i = 0; i < items.rows.length; i++) {
+                var row = items.rows[i];
+                var qty = Number(field(row, "qty").value);
+                var amount = qty * Number(field(row, "rate").value);
+                var tax = amount * Number(field(row, "tax").value) / 100;
+
+                row.cells[0].innerText = i + 1;
+                field(row, "amount").value = amount.toFixed(2);
+                field(row, "sgst").value = (isIgst ? 0 : tax / 2).toFixed(2);
+                field(row, "cgst").value = (isIgst ? 0 : tax / 2).toFixed(2);
+                field(row, "igst").value = (isIgst ? tax : 0).toFixed(2);
+
+                totalQty += qty;
+                subTotal += amount;
+                totalTax += tax;
+            }
+
+            document.getElementById("totalQty").value = Number(totalQty.toFixed(3));
+            document.getElementById("subTotal").value = subTotal.toFixed(2);
+            document.getElementById("totalAmount").value = (subTotal + totalTax).toFixed(2);
+        }
+
+        function savePO() {
+            if (items.rows.length == 0) {
+                alert("Please add at least one item");
+                return false;
+            }
+            alert("Purchase Order details are valid");
+            return false;
+        }
+
+        addRow();
+    </script>
+</body>
+</html>
