@@ -5,6 +5,62 @@
 <head runat="server">
     <title>Purchase Order Entry</title>
     <script src="Scripts/jquery-3.7.0.min.js"></script>
+    <style>
+        body {
+            font-family: Arial;
+            font-size: 13px;
+            margin: 15px;
+        }
+
+        h2 {
+            background: #c8ecd9;
+            padding: 8px;
+            text-align: center;
+        }
+
+        h3 {
+            background: #b5d3ee;
+            padding: 6px;
+        }
+
+        table {
+            border-collapse: collapse;
+        }
+
+        td, th {
+            padding: 4px;
+        }
+
+        th {
+            background: #dcefc8;
+        }
+
+        input, select, textarea {
+            padding: 4px;
+            border: 1px solid #bbbbbb;
+            box-sizing: border-box;
+        }
+
+        input[type=number] {
+            width: 90px;
+        }
+
+        input:required, select:required {
+            background: #fdebc0;
+        }
+
+        input[readonly], textarea[readonly] {
+            background: #eeeeee;
+        }
+
+        button, input[type=submit] {
+            padding: 6px 14px;
+            background: #2f6fab;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+    </style>
 </head>
 <body>
 <form id="form1" runat="server">
