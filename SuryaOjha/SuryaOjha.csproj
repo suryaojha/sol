@@ -121,6 +121,7 @@
     <Content Include="CustomerData.aspx" />
     <Content Include="CustomerReport.aspx" />
     <Content Include="Default.aspx" />
+    <Content Include="PurchaseOrder.html" />
     <Content Include="favicon.ico" />
     <Content Include="Global.asax" />
     <Content Include="Scripts\bootstrap.bundle.js" />
