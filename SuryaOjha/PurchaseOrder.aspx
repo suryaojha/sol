@@ -53,7 +53,18 @@
         </tr>
         <tr>
             <td>Vendor Name *</td>
-            <td><asp:TextBox ID="txtVendorName" runat="server" MaxLength="150" required="required" /></td>
+            <td>
+                <asp:DropDownList ID="ddlVendor" runat="server" EnableViewState="false" AppendDataBoundItems="true"
+                    DataValueField="VendorID" DataTextField="VendorName" required="required">
+                    <asp:ListItem Value="">Select Vendor</asp:ListItem>
+                </asp:DropDownList>
+            </td>
+            <td>Vendor Address</td>
+            <td><input type="text" id="vendorAddress" readonly></td>
+            <td>Vendor GST No</td>
+            <td><input type="text" id="vendorGst" readonly></td>
+        </tr>
+        <tr>
             <td>Del. At</td>
             <td><asp:TextBox ID="txtDeliveryAt" runat="server" MaxLength="200" /></td>
             <td>Payment Term</td>
@@ -151,6 +162,7 @@
 
 <script>
     var itemMaster = <%= ItemsJson %>;
+    var vendorMaster = <%= VendorsJson %>;
     var savedRows = <%= RowsJson %>;
 
     function addRow(data) {
@@ -191,6 +203,14 @@
         row.find('.uom').text(item ? item.UOM : '');
     }
 
+    function loadVendor() {
+        var id = $('#ddlVendor').val();
+        var vendor = vendorMaster.filter(function (x) { return x.VendorID == id; })[0];
+
+        $('#vendorAddress').val(vendor ? vendor.Address : '');
+        $('#vendorGst').val(vendor ? vendor.GSTNo : '');
+    }
+
     function calculate() {
         var totalQty = 0, totalAmount = 0;
 
@@ -210,6 +230,8 @@
         $('#totalAmount').text((totalAmount / 100).toFixed(2));
     }
 
+    $('#ddlVendor').change(loadVendor);
+
     $('#items').on('change', '[name=itemId]', function () {
         loadItem($(this).closest('tr'));
     });
@@ -224,6 +246,8 @@
     $('#btnAddRow').click(function () {
         addRow();
     });
+
+    loadVendor();
 
     $.each(savedRows, function (i, row) {
         addRow(row);

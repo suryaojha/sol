@@ -22,7 +22,7 @@ namespace SuryaOjha
         protected global::System.Web.UI.WebControls.DropDownList ddlPOType;
         protected global::System.Web.UI.WebControls.DropDownList ddlTaxType;
         protected global::System.Web.UI.WebControls.DropDownList ddlCurrency;
-        protected global::System.Web.UI.WebControls.TextBox txtVendorName;
+        protected global::System.Web.UI.WebControls.DropDownList ddlVendor;
         protected global::System.Web.UI.WebControls.TextBox txtDeliveryAt;
         protected global::System.Web.UI.WebControls.TextBox txtPaymentTerm;
         protected global::System.Web.UI.WebControls.TextBox txtDepartment;

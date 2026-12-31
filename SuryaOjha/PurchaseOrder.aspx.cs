@@ -14,7 +14,13 @@ namespace SuryaOjha
         string cs = ConfigurationManager.ConnectionStrings["db"].ConnectionString;
 
         protected string ItemsJson = "[]";
+        protected string VendorsJson = "[]";
         protected string RowsJson = "[]";
+
+        protected void Page_Init(object sender, EventArgs e)
+        {
+            LoadVendors();
+        }
 
         protected void Page_Load(object sender, EventArgs e)
         {
@@ -29,6 +35,27 @@ namespace SuryaOjha
                 ClearForm();
                 BindList();
             }
+        }
+
+        void LoadVendors()
+        {
+            DataTable dt = GetData("dbo.VendorMaster_List").Tables[0];
+            var vendors = new List<object>();
+
+            ddlVendor.DataSource = dt;
+            ddlVendor.DataBind();
+
+            foreach (DataRow row in dt.Rows)
+            {
+                vendors.Add(new
+                {
+                    VendorID = row["VendorID"],
+                    Address = row["Address"].ToString(),
+                    GSTNo = row["GSTNo"].ToString()
+                });
+            }
+
+            VendorsJson = new JavaScriptSerializer().Serialize(vendors);
         }
 
         void LoadItems()
@@ -130,10 +157,10 @@ namespace SuryaOjha
         {
             DateTime poDate;
 
-            if (txtPONO.Text.Trim() == "" || txtVendorName.Text.Trim() == "" || txtEntryBy.Text.Trim() == "" ||
+            if (txtPONO.Text.Trim() == "" || ddlVendor.SelectedValue == "" || txtEntryBy.Text.Trim() == "" ||
                 !DateTime.TryParse(txtPODate.Text, out poDate))
             {
-                lblMessage.Text = "Enter PONO, Date, Vendor Name and Entry By.";
+                lblMessage.Text = "Enter PONO, Date, Vendor and Entry By.";
                 return;
             }
 
@@ -172,7 +199,7 @@ namespace SuryaOjha
                     cmd.Parameters.Add("@POType", SqlDbType.VarChar, 30).Value = ddlPOType.SelectedValue;
                     cmd.Parameters.Add("@TaxType", SqlDbType.VarChar, 30).Value = ddlTaxType.SelectedValue;
                     cmd.Parameters.Add("@Currency", SqlDbType.VarChar, 3).Value = ddlCurrency.SelectedValue;
-                    cmd.Parameters.Add("@VendorName", SqlDbType.NVarChar, 150).Value = txtVendorName.Text.Trim();
+                    cmd.Parameters.Add("@VendorID", SqlDbType.Int).Value = Convert.ToInt32(ddlVendor.SelectedValue);
                     cmd.Parameters.Add("@DeliveryAt", SqlDbType.NVarChar, 200).Value = TextValue(txtDeliveryAt.Text);
                     cmd.Parameters.Add("@PaymentTerm", SqlDbType.NVarChar, 100).Value = TextValue(txtPaymentTerm.Text);
                     cmd.Parameters.Add("@RefNo", SqlDbType.VarChar, 30).Value = TextValue(txtRefNo.Text);
@@ -243,7 +270,7 @@ namespace SuryaOjha
             ddlPOType.SelectedValue = po["POType"].ToString();
             ddlTaxType.SelectedValue = po["TaxType"].ToString();
             ddlCurrency.SelectedValue = po["Currency"].ToString();
-            txtVendorName.Text = po["VendorName"].ToString();
+            ddlVendor.SelectedValue = po["VendorID"].ToString();
             txtDeliveryAt.Text = po["DeliveryAt"].ToString();
             txtPaymentTerm.Text = po["PaymentTerm"].ToString();
             txtRefNo.Text = po["RefNo"].ToString();
@@ -297,7 +324,7 @@ namespace SuryaOjha
             ddlPOType.SelectedIndex = 0;
             ddlTaxType.SelectedIndex = 0;
             ddlCurrency.SelectedIndex = 0;
-            txtVendorName.Text = "";
+            ddlVendor.SelectedIndex = 0;
             txtDeliveryAt.Text = "";
             txtPaymentTerm.Text = "";
             txtRefNo.Text = "";
