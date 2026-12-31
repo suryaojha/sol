@@ -1,10 +1,10 @@
-IF DB_ID(N'Interview_Exams') IS NULL
+IF DB_ID(N'suryaojha') IS NULL
 BEGIN
-    CREATE DATABASE Interview_Exams;
+    CREATE DATABASE suryaojha;
 END
 GO
 
-USE Interview_Exams;
+USE suryaojha;
 GO
 
 IF OBJECT_ID(N'dbo.ItemMaster', N'U') IS NULL
@@ -28,12 +28,41 @@ CREATE TABLE dbo.VendorMaster
 );
 GO
 
+IF OBJECT_ID(N'dbo.DeliveryMaster', N'U') IS NULL
+CREATE TABLE dbo.DeliveryMaster
+(
+    DeliveryID INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_DeliveryMaster PRIMARY KEY,
+    DeliveryName NVARCHAR(200) NOT NULL CONSTRAINT UQ_DeliveryMaster_DeliveryName UNIQUE,
+    Address NVARCHAR(300) NULL,
+    GSTNo VARCHAR(15) NULL
+);
+GO
+
+IF NOT EXISTS (SELECT 1 FROM dbo.ItemMaster)
+INSERT INTO dbo.ItemMaster (ItemName, HSNCode, TaxRate, UOM)
+VALUES
+    (N'LT PINK BALLON', '32151990', 18, 'KGS'),
+    (N'TMT Steel Bar 12mm', '7214', 18, 'KGS'),
+    (N'Portland Cement', '2523', 18, 'BAG'),
+    (N'Copper Wire', '7408', 18, 'KGS'),
+    (N'LED Bulb 9W', '8539', 18, 'NOS'),
+    (N'Engine Oil', '2710', 18, 'LTR'),
+    (N'NPK Fertilizer', '3105', 5, 'KGS');
+GO
+
 IF NOT EXISTS (SELECT 1 FROM dbo.VendorMaster)
 INSERT INTO dbo.VendorMaster (VendorName, Address, GSTNo)
 VALUES
     (N'Sample Steel Traders', N'12 Station Road, Pune, Maharashtra 411001', '27ABCDE1234F1Z5'),
     (N'Sample Cement Agency', N'8 MG Road, Indore, Madhya Pradesh 452001', '23LMNOP4321Q1Z8'),
     (N'Sample Electricals', N'45 Ring Road, Surat, Gujarat 395002', '24PQRSX5678K1Z2');
+GO
+
+IF NOT EXISTS (SELECT 1 FROM dbo.DeliveryMaster)
+INSERT INTO dbo.DeliveryMaster (DeliveryName, Address, GSTNo)
+VALUES
+    (N'Main Godown', N'Plot 10, GIDC Phase 1, Bharuch, Gujarat 392015', '24ABCDE9876G1Z4'),
+    (N'Site Office', N'22 Bodakdev, Ahmedabad, Gujarat 380054', '24ABCDE9876G1Z4');
 GO
 
 IF OBJECT_ID(N'dbo.PurchaseOrders', N'U') IS NULL
@@ -48,11 +77,15 @@ CREATE TABLE dbo.PurchaseOrders
     POType VARCHAR(30) NOT NULL,
     TaxType VARCHAR(30) NOT NULL,
     Currency VARCHAR(3) NOT NULL,
+    ExchangeRate DECIMAL(18,4) NOT NULL CONSTRAINT DF_PurchaseOrders_ExchangeRate DEFAULT 1,
     VendorID INT NOT NULL CONSTRAINT FK_PurchaseOrders_VendorMaster REFERENCES dbo.VendorMaster(VendorID),
     VendorName NVARCHAR(150) NOT NULL,
     VendorAddress NVARCHAR(300) NULL,
     VendorGSTNo VARCHAR(15) NULL,
+    DeliveryID INT NOT NULL CONSTRAINT FK_PurchaseOrders_DeliveryMaster REFERENCES dbo.DeliveryMaster(DeliveryID),
     DeliveryAt NVARCHAR(200) NULL,
+    DeliveryAddress NVARCHAR(300) NULL,
+    DeliveryGSTNo VARCHAR(15) NULL,
     PaymentTerm NVARCHAR(100) NULL,
     RefNo VARCHAR(30) NULL,
     RefDate DATE NULL,
@@ -74,19 +107,35 @@ ALTER TABLE dbo.PurchaseOrders ADD
     VendorGSTNo VARCHAR(15) NULL;
 GO
 
-IF EXISTS (SELECT 1 FROM dbo.PurchaseOrders WHERE VendorID IS NULL)
-BEGIN
-    INSERT INTO dbo.VendorMaster (VendorName)
-    SELECT DISTINCT VendorName
-    FROM dbo.PurchaseOrders
-    WHERE VendorName NOT IN (SELECT VendorName FROM dbo.VendorMaster);
+IF COL_LENGTH(N'dbo.PurchaseOrders', N'DeliveryID') IS NULL
+ALTER TABLE dbo.PurchaseOrders ADD
+    ExchangeRate DECIMAL(18,4) NOT NULL CONSTRAINT DF_PurchaseOrders_ExchangeRate DEFAULT 1,
+    DeliveryID INT NULL CONSTRAINT FK_PurchaseOrders_DeliveryMaster REFERENCES dbo.DeliveryMaster(DeliveryID),
+    DeliveryAddress NVARCHAR(300) NULL,
+    DeliveryGSTNo VARCHAR(15) NULL;
+GO
 
-    UPDATE p
-    SET p.VendorID = v.VendorID, p.VendorAddress = v.Address, p.VendorGSTNo = v.GSTNo
-    FROM dbo.PurchaseOrders p
-    INNER JOIN dbo.VendorMaster v ON v.VendorName = p.VendorName
-    WHERE p.VendorID IS NULL;
-END
+INSERT INTO dbo.VendorMaster (VendorName)
+SELECT DISTINCT VendorName
+FROM dbo.PurchaseOrders
+WHERE VendorID IS NULL AND VendorName NOT IN (SELECT VendorName FROM dbo.VendorMaster);
+
+UPDATE p
+SET p.VendorID = v.VendorID, p.VendorAddress = v.Address, p.VendorGSTNo = v.GSTNo
+FROM dbo.PurchaseOrders p
+INNER JOIN dbo.VendorMaster v ON v.VendorName = p.VendorName
+WHERE p.VendorID IS NULL;
+
+INSERT INTO dbo.DeliveryMaster (DeliveryName)
+SELECT DISTINCT DeliveryAt
+FROM dbo.PurchaseOrders
+WHERE DeliveryID IS NULL AND DeliveryAt NOT IN (SELECT DeliveryName FROM dbo.DeliveryMaster);
+
+UPDATE p
+SET p.DeliveryID = d.DeliveryID, p.DeliveryAddress = d.Address, p.DeliveryGSTNo = d.GSTNo
+FROM dbo.PurchaseOrders p
+INNER JOIN dbo.DeliveryMaster d ON d.DeliveryName = p.DeliveryAt
+WHERE p.DeliveryID IS NULL;
 GO
 
 IF OBJECT_ID(N'dbo.PurchaseOrderItems', N'U') IS NULL
@@ -109,13 +158,43 @@ CREATE TABLE dbo.PurchaseOrderItems
 );
 GO
 
-IF TYPE_ID(N'dbo.POItemType') IS NULL
+IF COL_LENGTH(N'dbo.PurchaseOrderItems', N'ListRate') IS NULL
+ALTER TABLE dbo.PurchaseOrderItems ADD
+    ListRate DECIMAL(18,2) NOT NULL CONSTRAINT DF_PurchaseOrderItems_ListRate DEFAULT 0,
+    DiscPer DECIMAL(5,2) NOT NULL CONSTRAINT DF_PurchaseOrderItems_DiscPer DEFAULT 0,
+    DiscAmt DECIMAL(18,2) NOT NULL CONSTRAINT DF_PurchaseOrderItems_DiscAmt DEFAULT 0,
+    Remarks NVARCHAR(200) NULL,
+    TolerancePer DECIMAL(5,2) NULL,
+    RequisitionNo VARCHAR(30) NULL,
+    IndentNo VARCHAR(30) NULL,
+    QuotationNo VARCHAR(30) NULL,
+    JobNo NVARCHAR(50) NULL,
+    Grade VARCHAR(20) NULL,
+    DeliveryDate DATE NULL;
+GO
+
+UPDATE dbo.PurchaseOrderItems SET ListRate = Rate WHERE ListRate = 0 AND Rate > 0;
+GO
+
+DROP PROCEDURE IF EXISTS dbo.PurchaseOrder_Insert, dbo.PurchaseOrder_Update, dbo.PurchaseOrder_SaveItems;
+DROP TYPE IF EXISTS dbo.POItemType;
+GO
+
 CREATE TYPE dbo.POItemType AS TABLE
 (
     SeqNo INT NOT NULL,
     ItemID INT NOT NULL,
+    ListRate DECIMAL(18,2) NOT NULL,
+    DiscPer DECIMAL(5,2) NOT NULL,
     Qty DECIMAL(18,3) NOT NULL,
-    Rate DECIMAL(18,2) NOT NULL
+    Remarks NVARCHAR(200) NULL,
+    TolerancePer DECIMAL(5,2) NULL,
+    RequisitionNo VARCHAR(30) NULL,
+    IndentNo VARCHAR(30) NULL,
+    QuotationNo VARCHAR(30) NULL,
+    JobNo NVARCHAR(50) NULL,
+    Grade VARCHAR(20) NULL,
+    DeliveryDate DATE NULL
 );
 GO
 
@@ -135,9 +214,39 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    SELECT VendorID, VendorName, Address, GSTNo
+    SELECT VendorID AS ID, VendorName AS Name, Address, GSTNo
     FROM dbo.VendorMaster
     ORDER BY VendorName;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.DeliveryMaster_List
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT DeliveryID AS ID, DeliveryName AS Name, Address, GSTNo
+    FROM dbo.DeliveryMaster
+    ORDER BY DeliveryName;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.PurchaseOrder_NextNo
+    @PODate DATE,
+    @PONO VARCHAR(30) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @Year INT = YEAR(DATEADD(MONTH, -3, @PODate));
+    DECLARE @Prefix VARCHAR(20) = CONCAT('ERP/PO/', RIGHT(@Year, 2), RIGHT(@Year + 1, 2), '/');
+    DECLARE @No INT;
+
+    SELECT @No = ISNULL(MAX(CAST(SUBSTRING(PONO, LEN(@Prefix) + 1, 10) AS INT)), 0) + 1
+    FROM dbo.PurchaseOrders WITH (UPDLOCK, HOLDLOCK)
+    WHERE PONO LIKE @Prefix + '%';
+
+    SET @PONO = @Prefix + FORMAT(@No, '0000');
 END
 GO
 
@@ -162,26 +271,58 @@ BEGIN
     FROM dbo.PurchaseOrders
     WHERE POID = @POID;
 
-    SELECT p.SeqNo, p.ItemID, m.ItemName, p.HSNCode, p.TaxRate, p.UOM, p.Qty, p.Rate, p.Amount
-    FROM dbo.PurchaseOrderItems p
-    INNER JOIN dbo.ItemMaster m ON m.ItemID = p.ItemID
-    WHERE p.POID = @POID
-    ORDER BY p.SeqNo;
+    SELECT *
+    FROM dbo.PurchaseOrderItems
+    WHERE POID = @POID
+    ORDER BY SeqNo;
 END
 GO
 
-CREATE OR ALTER PROCEDURE dbo.PurchaseOrder_Insert
-    @PONO VARCHAR(30),
+CREATE PROCEDURE dbo.PurchaseOrder_SaveItems
+    @POID INT,
+    @Items dbo.POItemType READONLY
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM @Items)
+        THROW 50002, 'Add at least one item.', 1;
+
+    IF EXISTS (SELECT 1 FROM @Items WHERE ItemID NOT IN (SELECT ItemID FROM dbo.ItemMaster))
+        THROW 50003, 'Item not found in item master.', 1;
+
+    DELETE FROM dbo.PurchaseOrderItems WHERE POID = @POID;
+
+    INSERT INTO dbo.PurchaseOrderItems
+        (POID, SeqNo, ItemID, HSNCode, TaxRate, UOM, ListRate, DiscPer, DiscAmt, Qty, Rate, Amount,
+         Remarks, TolerancePer, RequisitionNo, IndentNo, QuotationNo, JobNo, Grade, DeliveryDate)
+    SELECT
+        @POID, i.SeqNo, i.ItemID, m.HSNCode, m.TaxRate, m.UOM, i.ListRate, i.DiscPer, d.DiscAmt, i.Qty,
+        i.ListRate - d.DiscAmt, ROUND(i.Qty * (i.ListRate - d.DiscAmt), 2),
+        i.Remarks, i.TolerancePer, i.RequisitionNo, i.IndentNo, i.QuotationNo, i.JobNo, i.Grade, i.DeliveryDate
+    FROM @Items i
+    INNER JOIN dbo.ItemMaster m ON m.ItemID = i.ItemID
+    CROSS APPLY (SELECT CAST(ROUND(i.ListRate * i.DiscPer / 100, 2) AS DECIMAL(18,2)) AS DiscAmt) d;
+
+    UPDATE dbo.PurchaseOrders
+    SET TotalQty = (SELECT SUM(Qty) FROM dbo.PurchaseOrderItems WHERE POID = @POID),
+        TotalAmount = (SELECT SUM(Amount) FROM dbo.PurchaseOrderItems WHERE POID = @POID)
+    WHERE POID = @POID;
+END
+GO
+
+CREATE PROCEDURE dbo.PurchaseOrder_Insert
     @PODate DATE,
-    @ValidTill DATE = NULL,
+    @ValidTill DATE,
     @EstDate DATE = NULL,
-    @BranchName NVARCHAR(100) = NULL,
+    @BranchName NVARCHAR(100),
     @POType VARCHAR(30),
     @TaxType VARCHAR(30),
     @Currency VARCHAR(3),
+    @ExchangeRate DECIMAL(18,4) = 1,
     @VendorID INT,
-    @DeliveryAt NVARCHAR(200) = NULL,
-    @PaymentTerm NVARCHAR(100) = NULL,
+    @DeliveryID INT,
+    @PaymentTerm NVARCHAR(100),
     @RefNo VARCHAR(30) = NULL,
     @RefDate DATE = NULL,
     @Department NVARCHAR(50) = NULL,
@@ -190,62 +331,55 @@ CREATE OR ALTER PROCEDURE dbo.PurchaseOrder_Insert
     @Status VARCHAR(10),
     @EntryBy NVARCHAR(50),
     @Items dbo.POItemType READONLY,
-    @POID INT OUTPUT
+    @POID INT OUTPUT,
+    @PONO VARCHAR(30) OUTPUT
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    IF EXISTS (SELECT 1 FROM dbo.PurchaseOrders WHERE PONO = @PONO)
-        THROW 50001, 'PONO already exists.', 1;
-
-    IF NOT EXISTS (SELECT 1 FROM @Items)
-        THROW 50002, 'Add at least one item.', 1;
-
-    IF EXISTS (SELECT 1 FROM @Items WHERE ItemID NOT IN (SELECT ItemID FROM dbo.ItemMaster))
-        THROW 50003, 'Item not found in item master.', 1;
-
-    IF NOT EXISTS (SELECT 1 FROM dbo.VendorMaster WHERE VendorID = @VendorID)
-        THROW 50005, 'Vendor not found in vendor master.', 1;
-
     BEGIN TRAN;
 
+    EXEC dbo.PurchaseOrder_NextNo @PODate, @PONO OUTPUT;
+
     INSERT INTO dbo.PurchaseOrders
-        (PONO, PODate, ValidTill, EstDate, BranchName, POType, TaxType, Currency,
-         VendorID, VendorName, VendorAddress, VendorGSTNo, DeliveryAt,
+        (PONO, PODate, ValidTill, EstDate, BranchName, POType, TaxType, Currency, ExchangeRate,
+         VendorID, VendorName, VendorAddress, VendorGSTNo,
+         DeliveryID, DeliveryAt, DeliveryAddress, DeliveryGSTNo,
          PaymentTerm, RefNo, RefDate, Department, FreightType, Remarks, TotalQty, TotalAmount, Status, EntryBy)
     SELECT
-        @PONO, @PODate, @ValidTill, @EstDate, @BranchName, @POType, @TaxType, @Currency,
-        VendorID, VendorName, Address, GSTNo, @DeliveryAt,
-        @PaymentTerm, @RefNo, @RefDate, @Department, @FreightType, @Remarks,
-        (SELECT SUM(Qty) FROM @Items), (SELECT SUM(ROUND(Qty * Rate, 2)) FROM @Items), @Status, @EntryBy
-    FROM dbo.VendorMaster
-    WHERE VendorID = @VendorID;
+        @PONO, @PODate, @ValidTill, @EstDate, @BranchName, @POType, @TaxType, @Currency, @ExchangeRate,
+        v.VendorID, v.VendorName, v.Address, v.GSTNo,
+        d.DeliveryID, d.DeliveryName, d.Address, d.GSTNo,
+        @PaymentTerm, @RefNo, @RefDate, @Department, @FreightType, @Remarks, 0, 0, @Status, @EntryBy
+    FROM dbo.VendorMaster v
+    CROSS JOIN dbo.DeliveryMaster d
+    WHERE v.VendorID = @VendorID AND d.DeliveryID = @DeliveryID;
+
+    IF @@ROWCOUNT = 0
+        THROW 50001, 'Vendor or Delivery At not found.', 1;
 
     SET @POID = SCOPE_IDENTITY();
 
-    INSERT INTO dbo.PurchaseOrderItems (POID, SeqNo, ItemID, HSNCode, TaxRate, UOM, Qty, Rate, Amount)
-    SELECT @POID, i.SeqNo, i.ItemID, m.HSNCode, m.TaxRate, m.UOM, i.Qty, i.Rate, ROUND(i.Qty * i.Rate, 2)
-    FROM @Items i
-    INNER JOIN dbo.ItemMaster m ON m.ItemID = i.ItemID;
+    EXEC dbo.PurchaseOrder_SaveItems @POID, @Items;
 
     COMMIT;
 END
 GO
 
-CREATE OR ALTER PROCEDURE dbo.PurchaseOrder_Update
+CREATE PROCEDURE dbo.PurchaseOrder_Update
     @POID INT,
-    @PONO VARCHAR(30),
     @PODate DATE,
-    @ValidTill DATE = NULL,
+    @ValidTill DATE,
     @EstDate DATE = NULL,
-    @BranchName NVARCHAR(100) = NULL,
+    @BranchName NVARCHAR(100),
     @POType VARCHAR(30),
     @TaxType VARCHAR(30),
     @Currency VARCHAR(3),
+    @ExchangeRate DECIMAL(18,4) = 1,
     @VendorID INT,
-    @DeliveryAt NVARCHAR(200) = NULL,
-    @PaymentTerm NVARCHAR(100) = NULL,
+    @DeliveryID INT,
+    @PaymentTerm NVARCHAR(100),
     @RefNo VARCHAR(30) = NULL,
     @RefDate DATE = NULL,
     @Department NVARCHAR(50) = NULL,
@@ -259,57 +393,42 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    IF NOT EXISTS (SELECT 1 FROM dbo.PurchaseOrders WHERE POID = @POID)
-        THROW 50004, 'Purchase Order not found.', 1;
-
-    IF EXISTS (SELECT 1 FROM dbo.PurchaseOrders WHERE PONO = @PONO AND POID <> @POID)
-        THROW 50001, 'PONO already exists.', 1;
-
-    IF NOT EXISTS (SELECT 1 FROM @Items)
-        THROW 50002, 'Add at least one item.', 1;
-
-    IF EXISTS (SELECT 1 FROM @Items WHERE ItemID NOT IN (SELECT ItemID FROM dbo.ItemMaster))
-        THROW 50003, 'Item not found in item master.', 1;
-
-    IF NOT EXISTS (SELECT 1 FROM dbo.VendorMaster WHERE VendorID = @VendorID)
-        THROW 50005, 'Vendor not found in vendor master.', 1;
-
     BEGIN TRAN;
 
     UPDATE p
-    SET PONO = @PONO,
-        PODate = @PODate,
+    SET PODate = @PODate,
         ValidTill = @ValidTill,
         EstDate = @EstDate,
         BranchName = @BranchName,
         POType = @POType,
         TaxType = @TaxType,
         Currency = @Currency,
+        ExchangeRate = @ExchangeRate,
         VendorID = v.VendorID,
         VendorName = v.VendorName,
         VendorAddress = v.Address,
         VendorGSTNo = v.GSTNo,
-        DeliveryAt = @DeliveryAt,
+        DeliveryID = d.DeliveryID,
+        DeliveryAt = d.DeliveryName,
+        DeliveryAddress = d.Address,
+        DeliveryGSTNo = d.GSTNo,
         PaymentTerm = @PaymentTerm,
         RefNo = @RefNo,
         RefDate = @RefDate,
         Department = @Department,
         FreightType = @FreightType,
         Remarks = @Remarks,
-        TotalQty = (SELECT SUM(Qty) FROM @Items),
-        TotalAmount = (SELECT SUM(ROUND(Qty * Rate, 2)) FROM @Items),
         Status = @Status,
         EntryBy = @EntryBy
     FROM dbo.PurchaseOrders p
     INNER JOIN dbo.VendorMaster v ON v.VendorID = @VendorID
+    INNER JOIN dbo.DeliveryMaster d ON d.DeliveryID = @DeliveryID
     WHERE p.POID = @POID;
 
-    DELETE FROM dbo.PurchaseOrderItems WHERE POID = @POID;
+    IF @@ROWCOUNT = 0
+        THROW 50004, 'Purchase Order, Vendor or Delivery At not found.', 1;
 
-    INSERT INTO dbo.PurchaseOrderItems (POID, SeqNo, ItemID, HSNCode, TaxRate, UOM, Qty, Rate, Amount)
-    SELECT @POID, i.SeqNo, i.ItemID, m.HSNCode, m.TaxRate, m.UOM, i.Qty, i.Rate, ROUND(i.Qty * i.Rate, 2)
-    FROM @Items i
-    INNER JOIN dbo.ItemMaster m ON m.ItemID = i.ItemID;
+    EXEC dbo.PurchaseOrder_SaveItems @POID, @Items;
 
     COMMIT;
 END
@@ -325,44 +444,30 @@ BEGIN
 END
 GO
 
-IF NOT EXISTS (SELECT 1 FROM dbo.ItemMaster)
-INSERT INTO dbo.ItemMaster (ItemName, HSNCode, TaxRate, UOM)
-VALUES
-    (N'TMT Steel Bar 12mm', '7214', 18, 'KGS'),
-    (N'Portland Cement', '2523', 18, 'BAG'),
-    (N'Copper Wire', '7408', 18, 'KGS'),
-    (N'LED Bulb 9W', '8539', 18, 'NOS'),
-    (N'Engine Oil', '2710', 18, 'LTR'),
-    (N'NPK Fertilizer', '3105', 5, 'KGS');
-GO
-
 IF NOT EXISTS (SELECT 1 FROM dbo.PurchaseOrders)
 BEGIN
-    DECLARE @Items dbo.POItemType, @POID INT, @Vendor1 INT, @Vendor2 INT;
+    DECLARE @Items dbo.POItemType, @POID INT, @PONO VARCHAR(30);
+    DECLARE @Item INT, @Vendor INT, @Delivery INT;
 
-    SELECT @Vendor1 = MIN(VendorID), @Vendor2 = MAX(VendorID) FROM dbo.VendorMaster;
+    SELECT @Item = MIN(ItemID) FROM dbo.ItemMaster;
+    SELECT @Vendor = MIN(VendorID) FROM dbo.VendorMaster;
+    SELECT @Delivery = MIN(DeliveryID) FROM dbo.DeliveryMaster;
 
-    INSERT INTO @Items (SeqNo, ItemID, Qty, Rate)
-    SELECT 1, ItemID, 500, 62.50 FROM dbo.ItemMaster WHERE ItemName = N'TMT Steel Bar 12mm'
-    UNION ALL
-    SELECT 2, ItemID, 100, 380 FROM dbo.ItemMaster WHERE ItemName = N'Portland Cement';
-
-    EXEC dbo.PurchaseOrder_Insert
-        @PONO = 'PO-0001', @PODate = '2026-12-01', @ValidTill = '2026-12-31', @EstDate = '2026-12-15',
-        @BranchName = N'Head Office', @POType = 'Purchase Order', @TaxType = 'GST Purchase', @Currency = 'INR',
-        @VendorID = @Vendor1, @DeliveryAt = N'Main Godown', @PaymentTerm = N'30 Days',
-        @RefNo = 'QT-101', @RefDate = '2026-11-28', @Department = N'Civil', @FreightType = 'Paid',
-        @Remarks = N'Sample order', @Status = 'Book', @EntryBy = N'Admin', @Items = @Items, @POID = @POID OUTPUT;
-
-    DELETE FROM @Items;
-
-    INSERT INTO @Items (SeqNo, ItemID, Qty, Rate)
-    SELECT 1, ItemID, 50, 95.75 FROM dbo.ItemMaster WHERE ItemName = N'LED Bulb 9W';
+    INSERT INTO @Items (SeqNo, ItemID, ListRate, DiscPer, Qty, TolerancePer)
+    VALUES (1, @Item, 200, 0, 250, 50);
 
     EXEC dbo.PurchaseOrder_Insert
-        @PONO = 'PO-0002', @PODate = '2026-12-05', @BranchName = N'Head Office', @POType = 'Purchase Order',
-        @TaxType = 'IGST Purchase', @Currency = 'INR', @VendorID = @Vendor2,
-        @DeliveryAt = N'Site Office', @PaymentTerm = N'Advance', @Department = N'Electrical',
-        @FreightType = 'To Pay', @Status = 'Auth', @EntryBy = N'Admin', @Items = @Items, @POID = @POID OUTPUT;
+        @PODate = '2026-08-19', @ValidTill = '2026-08-31', @BranchName = N'ERP', @POType = 'Purchase Order',
+        @TaxType = 'GST Purchase', @Currency = 'INR', @VendorID = @Vendor, @DeliveryID = @Delivery,
+        @PaymentTerm = N'30 Days', @Status = 'Book', @EntryBy = N'Admin',
+        @Items = @Items, @POID = @POID OUTPUT, @PONO = @PONO OUTPUT;
+
+    UPDATE @Items SET DiscPer = 10, Qty = 100;
+
+    EXEC dbo.PurchaseOrder_Insert
+        @PODate = '2026-08-20', @ValidTill = '2026-09-20', @BranchName = N'ERP', @POType = 'Purchase Order',
+        @TaxType = 'IGST Purchase', @Currency = 'INR', @VendorID = @Vendor, @DeliveryID = @Delivery,
+        @PaymentTerm = N'Advance', @Status = 'Auth', @EntryBy = N'Admin',
+        @Items = @Items, @POID = @POID OUTPUT, @PONO = @PONO OUTPUT;
 END
 GO

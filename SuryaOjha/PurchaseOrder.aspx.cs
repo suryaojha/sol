@@ -11,15 +11,23 @@ namespace SuryaOjha
 {
     public partial class PurchaseOrder : System.Web.UI.Page
     {
-        string cs = ConfigurationManager.ConnectionStrings["db"].ConnectionString;
+        string cs = ConfigurationManager.ConnectionStrings["po"].ConnectionString;
 
         protected string ItemsJson = "[]";
         protected string VendorsJson = "[]";
+        protected string DeliveryJson = "[]";
         protected string RowsJson = "[]";
+
+        string[] fields =
+        {
+            "ItemID", "ListRate", "DiscPer", "Qty", "Remarks", "TolerancePer", "RequisitionNo",
+            "IndentNo", "QuotationNo", "JobNo", "Grade", "DeliveryDate"
+        };
 
         protected void Page_Init(object sender, EventArgs e)
         {
-            LoadVendors();
+            VendorsJson = LoadMaster(ddlVendor, "dbo.VendorMaster_List");
+            DeliveryJson = LoadMaster(ddlDelivery, "dbo.DeliveryMaster_List");
         }
 
         protected void Page_Load(object sender, EventArgs e)
@@ -28,7 +36,7 @@ namespace SuryaOjha
 
             if (IsPostBack)
             {
-                KeepRows();
+                RowsJson = new JavaScriptSerializer().Serialize(PostedRows());
             }
             else
             {
@@ -37,25 +45,20 @@ namespace SuryaOjha
             }
         }
 
-        void LoadVendors()
+        string LoadMaster(DropDownList list, string procedure)
         {
-            DataTable dt = GetData("dbo.VendorMaster_List").Tables[0];
-            var vendors = new List<object>();
+            DataTable dt = GetData(procedure).Tables[0];
+            var rows = new List<object>();
 
-            ddlVendor.DataSource = dt;
-            ddlVendor.DataBind();
+            list.DataSource = dt;
+            list.DataBind();
 
             foreach (DataRow row in dt.Rows)
             {
-                vendors.Add(new
-                {
-                    VendorID = row["VendorID"],
-                    Address = row["Address"].ToString(),
-                    GSTNo = row["GSTNo"].ToString()
-                });
+                rows.Add(new { ID = row["ID"], Address = row["Address"].ToString(), GSTNo = row["GSTNo"].ToString() });
             }
 
-            VendorsJson = new JavaScriptSerializer().Serialize(vendors);
+            return new JavaScriptSerializer().Serialize(rows);
         }
 
         void LoadItems()
@@ -66,8 +69,8 @@ namespace SuryaOjha
             {
                 items.Add(new
                 {
-                    ItemID = row["ItemID"],
-                    ItemName = row["ItemName"],
+                    ID = row["ItemID"],
+                    Name = row["ItemName"],
                     HSNCode = row["HSNCode"],
                     TaxRate = row["TaxRate"],
                     UOM = row["UOM"]
@@ -77,19 +80,25 @@ namespace SuryaOjha
             ItemsJson = new JavaScriptSerializer().Serialize(items);
         }
 
-        void KeepRows()
+        List<Dictionary<string, string>> PostedRows()
         {
-            string[] ids = Request.Form.GetValues("itemId") ?? new string[0];
-            string[] qtys = Request.Form.GetValues("qty") ?? new string[0];
-            string[] rates = Request.Form.GetValues("rate") ?? new string[0];
-            var rows = new List<object>();
+            var rows = new List<Dictionary<string, string>>();
+            string[] ids = Request.Form.GetValues("ItemID") ?? new string[0];
 
-            for (int i = 0; i < ids.Length && i < qtys.Length && i < rates.Length; i++)
+            for (int i = 0; i < ids.Length; i++)
             {
-                rows.Add(new { ItemID = ids[i], Qty = qtys[i], Rate = rates[i] });
+                var row = new Dictionary<string, string>();
+
+                foreach (string field in fields)
+                {
+                    string[] values = Request.Form.GetValues(field);
+                    row[field] = values != null && i < values.Length ? values[i].Trim() : "";
+                }
+
+                rows.Add(row);
             }
 
-            RowsJson = new JavaScriptSerializer().Serialize(rows);
+            return rows;
         }
 
         void BindList()
@@ -122,45 +131,69 @@ namespace SuryaOjha
             DataTable dt = new DataTable();
             dt.Columns.Add("SeqNo", typeof(int));
             dt.Columns.Add("ItemID", typeof(int));
+            dt.Columns.Add("ListRate", typeof(decimal));
+            dt.Columns.Add("DiscPer", typeof(decimal));
             dt.Columns.Add("Qty", typeof(decimal));
-            dt.Columns.Add("Rate", typeof(decimal));
+            dt.Columns.Add("Remarks");
+            dt.Columns.Add("TolerancePer", typeof(decimal));
+            dt.Columns.Add("RequisitionNo");
+            dt.Columns.Add("IndentNo");
+            dt.Columns.Add("QuotationNo");
+            dt.Columns.Add("JobNo");
+            dt.Columns.Add("Grade");
+            dt.Columns.Add("DeliveryDate", typeof(DateTime));
 
-            string[] ids = Request.Form.GetValues("itemId") ?? new string[0];
-            string[] qtys = Request.Form.GetValues("qty") ?? new string[0];
-            string[] rates = Request.Form.GetValues("rate") ?? new string[0];
-
-            if (ids.Length != qtys.Length || ids.Length != rates.Length)
-            {
-                return null;
-            }
-
-            for (int i = 0; i < ids.Length; i++)
+            foreach (var row in PostedRows())
             {
                 int itemId;
-                decimal qty, rate;
+                decimal listRate, discPer, qty, tolerance;
 
-                if (!int.TryParse(ids[i], out itemId) ||
-                    !decimal.TryParse(qtys[i], NumberStyles.Float, CultureInfo.InvariantCulture, out qty) ||
-                    !decimal.TryParse(rates[i], NumberStyles.Float, CultureInfo.InvariantCulture, out rate) ||
-                    qty <= 0 || rate < 0)
+                if (!int.TryParse(row["ItemID"], out itemId) ||
+                    !ReadNumber(row["ListRate"], out listRate) ||
+                    !ReadNumber(row["DiscPer"] == "" ? "0" : row["DiscPer"], out discPer) ||
+                    !ReadNumber(row["Qty"], out qty) ||
+                    !ReadNumber(row["TolerancePer"] == "" ? "0" : row["TolerancePer"], out tolerance) ||
+                    listRate < 0 || discPer < 0 || discPer > 100 || qty <= 0 || tolerance < 0 || tolerance > 100)
                 {
                     return null;
                 }
 
-                dt.Rows.Add(i + 1, itemId, qty, rate);
+                dt.Rows.Add(dt.Rows.Count + 1, itemId, listRate, discPer, qty,
+                    TextValue(row["Remarks"]),
+                    row["TolerancePer"] == "" ? (object)DBNull.Value : tolerance,
+                    TextValue(row["RequisitionNo"]),
+                    TextValue(row["IndentNo"]),
+                    TextValue(row["QuotationNo"]),
+                    TextValue(row["JobNo"]),
+                    TextValue(row["Grade"]),
+                    DateValue(row["DeliveryDate"]));
             }
 
             return dt;
         }
 
+        bool ReadNumber(string text, out decimal number)
+        {
+            return decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number);
+        }
+
         protected void btnSave_Click(object sender, EventArgs e)
         {
-            DateTime poDate;
+            DateTime poDate, validTill;
+            decimal exchangeRate;
 
-            if (txtPONO.Text.Trim() == "" || ddlVendor.SelectedValue == "" || txtEntryBy.Text.Trim() == "" ||
-                !DateTime.TryParse(txtPODate.Text, out poDate))
+            if (ddlVendor.SelectedValue == "" || ddlDelivery.SelectedValue == "" ||
+                txtPaymentTerm.Text.Trim() == "" || txtEntryBy.Text.Trim() == "" ||
+                !DateTime.TryParse(txtPODate.Text, out poDate) ||
+                !DateTime.TryParse(txtValidTill.Text, out validTill))
             {
-                lblMessage.Text = "Enter PONO, Date, Vendor and Entry By.";
+                lblMessage.Text = "Enter Date, Valid Till, Vendor, Del. At, Payment Term and Entry By.";
+                return;
+            }
+
+            if (!ReadNumber(txtExchangeRate.Text, out exchangeRate) || exchangeRate <= 0)
+            {
+                lblMessage.Text = "Enter a valid currency rate.";
                 return;
             }
 
@@ -168,11 +201,12 @@ namespace SuryaOjha
 
             if (items == null || items.Rows.Count == 0)
             {
-                lblMessage.Text = "Enter item, qty and rate in every row.";
+                lblMessage.Text = "Enter valid item, qty and rate in every row.";
                 return;
             }
 
             int poId = Convert.ToInt32(hfPOID.Value);
+            string poNo = txtPONO.Text;
 
             try
             {
@@ -189,21 +223,25 @@ namespace SuryaOjha
                     if (poId == 0)
                     {
                         id.Direction = ParameterDirection.Output;
+                        cmd.Parameters.Add("@PONO", SqlDbType.VarChar, 30).Direction = ParameterDirection.Output;
                     }
 
-                    cmd.Parameters.Add("@PONO", SqlDbType.VarChar, 30).Value = txtPONO.Text.Trim();
                     cmd.Parameters.Add("@PODate", SqlDbType.Date).Value = poDate;
-                    cmd.Parameters.Add("@ValidTill", SqlDbType.Date).Value = DateValue(txtValidTill);
-                    cmd.Parameters.Add("@EstDate", SqlDbType.Date).Value = DateValue(txtEstDate);
-                    cmd.Parameters.Add("@BranchName", SqlDbType.NVarChar, 100).Value = TextValue(txtBranchName.Text);
+                    cmd.Parameters.Add("@ValidTill", SqlDbType.Date).Value = validTill;
+                    cmd.Parameters.Add("@EstDate", SqlDbType.Date).Value = DateValue(txtEstDate.Text);
+                    cmd.Parameters.Add("@BranchName", SqlDbType.NVarChar, 100).Value = ddlBranchName.SelectedValue;
                     cmd.Parameters.Add("@POType", SqlDbType.VarChar, 30).Value = ddlPOType.SelectedValue;
                     cmd.Parameters.Add("@TaxType", SqlDbType.VarChar, 30).Value = ddlTaxType.SelectedValue;
                     cmd.Parameters.Add("@Currency", SqlDbType.VarChar, 3).Value = ddlCurrency.SelectedValue;
+                    SqlParameter rate = cmd.Parameters.Add("@ExchangeRate", SqlDbType.Decimal);
+                    rate.Precision = 18;
+                    rate.Scale = 4;
+                    rate.Value = exchangeRate;
                     cmd.Parameters.Add("@VendorID", SqlDbType.Int).Value = Convert.ToInt32(ddlVendor.SelectedValue);
-                    cmd.Parameters.Add("@DeliveryAt", SqlDbType.NVarChar, 200).Value = TextValue(txtDeliveryAt.Text);
-                    cmd.Parameters.Add("@PaymentTerm", SqlDbType.NVarChar, 100).Value = TextValue(txtPaymentTerm.Text);
+                    cmd.Parameters.Add("@DeliveryID", SqlDbType.Int).Value = Convert.ToInt32(ddlDelivery.SelectedValue);
+                    cmd.Parameters.Add("@PaymentTerm", SqlDbType.NVarChar, 100).Value = txtPaymentTerm.Text.Trim();
                     cmd.Parameters.Add("@RefNo", SqlDbType.VarChar, 30).Value = TextValue(txtRefNo.Text);
-                    cmd.Parameters.Add("@RefDate", SqlDbType.Date).Value = DateValue(txtRefDate);
+                    cmd.Parameters.Add("@RefDate", SqlDbType.Date).Value = DateValue(txtRefDate.Text);
                     cmd.Parameters.Add("@Department", SqlDbType.NVarChar, 50).Value = TextValue(txtDepartment.Text);
                     cmd.Parameters.Add("@FreightType", SqlDbType.VarChar, 20).Value = TextValue(ddlFreightType.SelectedValue);
                     cmd.Parameters.Add("@Remarks", SqlDbType.NVarChar, 500).Value = TextValue(txtRemarks.Text);
@@ -216,6 +254,11 @@ namespace SuryaOjha
 
                     con.Open();
                     cmd.ExecuteNonQuery();
+
+                    if (poId == 0)
+                    {
+                        poNo = cmd.Parameters["@PONO"].Value.ToString();
+                    }
                 }
             }
             catch (SqlException ex)
@@ -226,7 +269,7 @@ namespace SuryaOjha
 
             ClearForm();
             BindList();
-            lblMessage.Text = poId == 0 ? "Purchase Order saved." : "Purchase Order updated.";
+            lblMessage.Text = "Purchase Order " + poNo + (poId == 0 ? " saved." : " updated.");
         }
 
         protected void btnNew_Click(object sender, EventArgs e)
@@ -266,12 +309,13 @@ namespace SuryaOjha
             txtPODate.Text = DateText(po["PODate"]);
             txtValidTill.Text = DateText(po["ValidTill"]);
             txtEstDate.Text = DateText(po["EstDate"]);
-            txtBranchName.Text = po["BranchName"].ToString();
+            SelectValue(ddlBranchName, po["BranchName"].ToString());
             ddlPOType.SelectedValue = po["POType"].ToString();
             ddlTaxType.SelectedValue = po["TaxType"].ToString();
             ddlCurrency.SelectedValue = po["Currency"].ToString();
+            txtExchangeRate.Text = Convert.ToString(po["ExchangeRate"], CultureInfo.InvariantCulture);
             ddlVendor.SelectedValue = po["VendorID"].ToString();
-            txtDeliveryAt.Text = po["DeliveryAt"].ToString();
+            ddlDelivery.SelectedValue = po["DeliveryID"].ToString();
             txtPaymentTerm.Text = po["PaymentTerm"].ToString();
             txtRefNo.Text = po["RefNo"].ToString();
             txtRefDate.Text = DateText(po["RefDate"]);
@@ -282,11 +326,20 @@ namespace SuryaOjha
             txtEntryBy.Text = po["EntryBy"].ToString();
             lblMessage.Text = "";
 
-            var rows = new List<object>();
+            var rows = new List<Dictionary<string, string>>();
 
-            foreach (DataRow row in ds.Tables[1].Rows)
+            foreach (DataRow item in ds.Tables[1].Rows)
             {
-                rows.Add(new { ItemID = row["ItemID"], Qty = row["Qty"], Rate = row["Rate"] });
+                var row = new Dictionary<string, string>();
+
+                foreach (string field in fields)
+                {
+                    row[field] = field == "DeliveryDate"
+                        ? DateText(item[field])
+                        : Convert.ToString(item[field], CultureInfo.InvariantCulture);
+                }
+
+                rows.Add(row);
             }
 
             RowsJson = new JavaScriptSerializer().Serialize(rows);
@@ -316,16 +369,17 @@ namespace SuryaOjha
         void ClearForm()
         {
             hfPOID.Value = "0";
-            txtPONO.Text = "";
+            txtPONO.Text = NextNo();
             txtPODate.Text = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             txtValidTill.Text = "";
             txtEstDate.Text = "";
-            txtBranchName.Text = "";
+            ddlBranchName.SelectedIndex = 0;
             ddlPOType.SelectedIndex = 0;
             ddlTaxType.SelectedIndex = 0;
             ddlCurrency.SelectedIndex = 0;
+            txtExchangeRate.Text = "1.0000";
             ddlVendor.SelectedIndex = 0;
-            txtDeliveryAt.Text = "";
+            ddlDelivery.SelectedIndex = 0;
             txtPaymentTerm.Text = "";
             txtRefNo.Text = "";
             txtRefDate.Text = "";
@@ -338,15 +392,40 @@ namespace SuryaOjha
             RowsJson = "[]";
         }
 
+        string NextNo()
+        {
+            using (SqlConnection con = new SqlConnection(cs))
+            using (SqlCommand cmd = new SqlCommand("dbo.PurchaseOrder_NextNo", con))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+                cmd.Parameters.Add("@PODate", SqlDbType.Date).Value = DateTime.Today;
+                cmd.Parameters.Add("@PONO", SqlDbType.VarChar, 30).Direction = ParameterDirection.Output;
+
+                con.Open();
+                cmd.ExecuteNonQuery();
+                return cmd.Parameters["@PONO"].Value.ToString();
+            }
+        }
+
+        void SelectValue(DropDownList list, string value)
+        {
+            if (list.Items.FindByValue(value) == null)
+            {
+                list.Items.Add(value);
+            }
+
+            list.SelectedValue = value;
+        }
+
         object TextValue(string text)
         {
             return text.Trim() == "" ? (object)DBNull.Value : text.Trim();
         }
 
-        object DateValue(TextBox box)
+        object DateValue(string text)
         {
             DateTime date;
-            return DateTime.TryParse(box.Text, out date) ? (object)date : DBNull.Value;
+            return DateTime.TryParse(text, out date) ? (object)date : DBNull.Value;
         }
 
         string DateText(object value)
